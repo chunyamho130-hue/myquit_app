@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>學生線上測驗系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f3f4f6;
+        }
+
+        /* 答題畫面：藍色系 */
+        .quiz-theme { --theme-color: #2563eb; --theme-bg: #eff6ff; }
+        /* 成績畫面：綠色系 */
+        .result-theme { --theme-color: #059669; --theme-bg: #ecfdf5; }
+        /* 管理畫面：深藍色系 */
+        .admin-theme { --theme-color: #1e293b; --theme-bg: #f1f5f9; }
+
+        .btn-primary {
+            background-color: var(--theme-color);
+            transition: all 0.2s;
+        }
+        .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+        
+        .option-card {
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        .option-card.selected {
+            border-color: #2563eb;
+            background-color: #eff6ff;
+        }
+        
+        .hidden-view { display: none; }
+
+        /* 管理員表格捲軸 */
+        .table-container {
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body class="quiz-theme">
+
+    <div id="app" class="min-h-screen flex flex-col">
+        
+        <!-- 載入中 / 準備中 -->
+        <div id="loading-view" class="flex-grow flex flex-col items-center justify-center p-4">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
+            <p id="loading-text" class="text-gray-600 font-medium text-lg">準備中...</p>
+        </div>
+
+        <!-- 畫面一：學生答題 -->
+        <div id="quiz-view" class="hidden-view flex-grow p-4 md:p-8">
+            <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden">
+                <div class="bg-blue-600 p-6 text-white">
+                    <div class="flex justify-between items-center mb-4">
+                        <h1 class="text-xl font-bold">線上隨堂測驗</h1>
+                        <span id="quiz-progress" class="text-sm bg-blue-500 px-3 py-1 rounded-full">第 1 / 10 題</span>
+                    </div>
+                    <div class="w-full bg-blue-400 rounded-full h-2">
+                        <div id="progress-bar" class="bg-white h-2 rounded-full transition-all duration-300" style="width: 10%"></div>
+                    </div>
+                </div>
+                
+                <div class="p-6 md:p-10">
+                    <h2 id="question-text" class="text-2xl font-bold text-gray-800 mb-8 leading-relaxed">
+                        題目載入中...
+                    </h2>
+                    
+                    <div id="options-list" class="space-y-4">
+                        <!-- 選項會在此生成 -->
+                    </div>
+
+                    <div class="mt-10 flex justify-between items-center border-t pt-6">
+                        <button id="prev-btn" class="px-6 py-2 border border-gray-300 text-gray-600 rounded-lg hover:bg-gray-50 disabled:opacity-30">
+                            上一題
+                        </button>
+                        <div class="flex gap-4">
+                            <button id="next-btn" class="btn-primary text-white px-8 py-2 rounded-lg font-medium">
+                                下一題
+                            </button>
+                            <button id="submit-btn" class="hidden bg-orange-500 hover:bg-orange-600 text-white px-10 py-2 rounded-lg font-bold shadow-lg">
+                                提交試卷
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 畫面二：成績結果 -->
+        <div id="result-view" class="hidden-view flex-grow p-4 flex items-center justify-center result-theme">
+            <div class="max-w-md w-full bg-white rounded-3xl shadow-2xl p-8 text-center">
+                <div class="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <h2 class="text-2xl font-bold text-gray-800 mb-2">測驗已完成！</h2>
+                <p class="text-gray-500 mb-6">感謝您的參與，以下是您的測驗結果</p>
+                
+                <div class="bg-green-50 rounded-2xl p-6 mb-8">
+                    <div class="text-5xl font-black text-green-600 mb-1" id="score-display">0</div>
+                    <div class="text-sm font-bold text-green-800 uppercase tracking-widest">Score</div>
+                </div>
+
+                <div class="text-lg font-medium text-gray-700 mb-8" id="grade-display">評級：良好</div>
+                
+                <button onclick="window.location.reload()" class="w-full py-4 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700 transition">
+                    重新測驗
+                </button>
+            </div>
+        </div>
+
+        <!-- 畫面三：教師管理 -->
+        <div id="admin-view" class="hidden-view flex-grow p-4 md:p-8 admin-theme">
+            <div class="max-w-6xl mx-auto">
+                <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
+                    <div>
+                        <h1 class="text-3xl font-black text-slate-800">教師管理控制台</h1>
+                        <p class="text-slate-500">即時監控學生測驗進度與成績統計</p>
+                    </div>
+                    <button id="export-csv" class="bg-white border-2 border-slate-200 text-slate-700 px-6 py-2 rounded-lg font-bold hover:bg-slate-50 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        </svg>
+                        匯出資料 (CSV)
+                    </button>
+                </div>
+
+                <!-- 統計卡片 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <p class="text-slate-500 text-sm font-bold mb-1">總作答人數</p>
+                        <h3 class="text-3xl font-black text-slate-800" id="stat-total">0</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <p class="text-slate-500 text-sm font-bold mb-1">平均分數</p>
+                        <h3 class="text-3xl font-black text-blue-600" id="stat-avg">0</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <p class="text-slate-500 text-sm font-bold mb-1">最高分數</p>
+                        <h3 class="text-3xl font-black text-green-600" id="stat-max">0</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                        <p class="text-slate-500 text-sm font-bold mb-1">及格率 (60+)</p>
+                        <h3 class="text-3xl font-black text-orange-600" id="stat-pass">0%</h3>
+                    </div>
+                </div>
+
+                <!-- 成績表格 -->
+                <div class="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden">
+                    <div class="p-4 border-b bg-slate-50 flex justify-between items-center">
+                        <h4 class="font-bold text-slate-700">詳細成績清單</h4>
+                        <input type="text" id="admin-search" placeholder="篩選 UID..." class="text-sm border rounded-md px-3 py-1 outline-none focus:ring-2 focus:ring-blue-400">
+                    </div>
+                    <div class="table-container">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-100 text-slate-600 text-xs uppercase font-bold">
+                                <tr>
+                                    <th class="px-6 py-4">作答時間</th>
+                                    <th class="px-6 py-4">學生 UID</th>
+                                    <th class="px-6 py-4 text-center">分數</th>
+                                    <th class="px-6 py-4 text-center">答對題數</th>
+                                    <th class="px-6 py-4">狀態</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-table-body" class="divide-y divide-slate-100 text-sm">
+                                <!-- 數據列 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, serverTimestamp, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+
+        // --- 1. 設定區域 ---
+        // 使用系統提供的設定
+        const firebaseConfig = typeof __firebase_config !== 'undefined' 
+            ? JSON.parse(__firebase_config) 
+            : { apiKey: "", authDomain: "", projectId: "", storageBucket: "", messagingSenderId: "", appId: "" };
+
+        const questions = [
+            {
+                id: "q1",
+                question: "在 JavaScript 中，下列哪一個關鍵字可用來宣告常數？",
+                options: { A: "var", B: "let", C: "const", D: "static" },
+                answer: "C"
+            },
+            {
+                id: "q2",
+                question: "下列哪一個 HTML 標籤用於定義超連結？",
+                options: { A: "<a>", B: "<link>", C: "<div>", D: "<href>" },
+                answer: "A"
+            },
+            {
+                id: "q3",
+                question: "Firebase Firestore 是一種什麼類型的資料庫？",
+                options: { A: "SQL 關係型", B: "NoSQL 文件型", C: "快取型", D: "圖形資料庫" },
+                answer: "B"
+            },
+            {
+                id: "q4",
+                question: "在 CSS 中，'#000000' 代表什麼顏色？",
+                options: { A: "白色", B: "黑色", C: "紅色", D: "藍色" },
+                answer: "B"
+            },
+            {
+                id: "q5",
+                question: "下列何者不是前端開發常用的 JavaScript 框架？",
+                options: { A: "React", B: "Vue", C: "Angular", D: "Django" },
+                answer: "D"
+            }
+        ];
+
+        // --- 2. 初始化 Firebase ---
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'quiz-system-demo';
+        
+        // Firestore Path (Rule 1)
+        const quizCollection = collection(db, 'artifacts', appId, 'public', 'data', 'quiz_results');
+
+        // --- 3. 狀態變數 ---
+        let currentUser = null;
+        let currentIdx = 0;
+        let userAnswers = {}; // { q1: 'A', q2: 'C' }
+        let adminData = [];
+
+        // --- 4. 輔助功能 ---
+        const switchView = (viewId) => {
+            const views = ['loading-view', 'quiz-view', 'result-view', 'admin-view'];
+            views.forEach(v => document.getElementById(v).classList.add('hidden-view'));
+            document.getElementById(viewId).classList.remove('hidden-view');
+            
+            document.body.className = '';
+            if (viewId === 'result-view') document.body.classList.add('result-theme');
+            else if (viewId === 'admin-view') document.body.classList.add('admin-theme');
+            else document.body.classList.add('quiz-theme');
+        };
+
+        const updateLoadingText = (text) => {
+            document.getElementById('loading-text').innerText = text;
+        };
+
+        // --- 5. 認證處理 (符合 Rule 3) ---
+        const initApp = async () => {
+            try {
+                // 優先使用 Custom Token 登入
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                // 監聽登入狀態切換
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        currentUser = user;
+                        checkRoute();
+                    } else {
+                        updateLoadingText("登入失敗，請檢查 API 金鑰設定後重新整理");
+                    }
+                });
+            } catch (error) {
+                console.error("Auth Error:", error);
+                if (error.code === 'auth/invalid-api-key') {
+                    updateLoadingText("錯誤：Firebase API 金鑰無效，請確認設定");
+                } else {
+                    updateLoadingText("連線錯誤，請稍後再試");
+                }
+            }
+        };
+
+        const checkRoute = () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('admin')) {
+                const password = prompt("請輸入管理員密碼：");
+                if (password === 'admin') {
+                    startAdmin();
+                } else {
+                    alert("密碼錯誤，將跳轉至學生模式");
+                    startQuiz();
+                }
+            } else {
+                startQuiz();
+            }
+        };
+
+        // --- 6. 測驗邏輯 ---
+        const startQuiz = () => {
+            switchView('quiz-view');
+            renderQuestion();
+        };
+
+        const renderQuestion = () => {
+            const q = questions[currentIdx];
+            document.getElementById('question-text').innerText = q.question;
+            document.getElementById('quiz-progress').innerText = `第 ${currentIdx + 1} / ${questions.length} 題`;
+            document.getElementById('progress-bar').style.width = `${((currentIdx + 1) / questions.length) * 100}%`;
+
+            const optionsList = document.getElementById('options-list');
+            optionsList.innerHTML = '';
+
+            Object.entries(q.options).forEach(([key, text]) => {
+                const div = document.createElement('div');
+                div.className = `option-card p-4 rounded-xl border-2 cursor-pointer hover:bg-gray-50 flex items-center gap-4 ${userAnswers[q.id] === key ? 'selected' : 'border-gray-100 bg-white'}`;
+                
+                div.innerHTML = `
+                    <div class="w-8 h-8 rounded-full flex items-center justify-center border-2 ${userAnswers[q.id] === key ? 'border-blue-500 bg-blue-500 text-white' : 'border-gray-300 text-gray-400'} font-bold">
+                        ${key}
+                    </div>
+                    <div class="text-gray-700 font-medium">${text}</div>
+                `;
+                
+                div.onclick = () => {
+                    userAnswers[q.id] = key;
+                    renderQuestion();
+                };
+                optionsList.appendChild(div);
+            });
+
+            document.getElementById('prev-btn').disabled = currentIdx === 0;
+            if (currentIdx === questions.length - 1) {
+                document.getElementById('next-btn').classList.add('hidden');
+                document.getElementById('submit-btn').classList.remove('hidden');
+            } else {
+                document.getElementById('next-btn').classList.remove('hidden');
+                document.getElementById('submit-btn').classList.add('hidden');
+            }
+        };
+
+        document.getElementById('next-btn').onclick = () => {
+            if (currentIdx < questions.length - 1) {
+                currentIdx++;
+                renderQuestion();
+            }
+        };
+
+        document.getElementById('prev-btn').onclick = () => {
+            if (currentIdx > 0) {
+                currentIdx--;
+                renderQuestion();
+            }
+        };
+
+        document.getElementById('submit-btn').onclick = async () => {
+            if (Object.keys(userAnswers).length < questions.length) {
+                if (!confirm("還有題目尚未回答，確定要提交嗎？")) return;
+            }
+
+            if (!auth.currentUser) {
+                alert("未偵測到用戶身份，請重新整理頁面。");
+                return;
+            }
+
+            switchView('loading-view');
+            updateLoadingText("正在計算成績並儲存...");
+
+            let correct = 0;
+            questions.forEach(q => {
+                if (userAnswers[q.id] === q.answer) correct++;
+            });
+            const score = Math.round((correct / questions.length) * 100);
+
+            try {
+                await addDoc(quizCollection, {
+                    uid: auth.currentUser.uid,
+                    score: score,
+                    correctCount: correct,
+                    totalCount: questions.length,
+                    timestamp: serverTimestamp()
+                });
+                showFinalResults(score);
+            } catch (error) {
+                console.error("Firestore Error:", error);
+                alert("資料儲存失敗，請檢查權限設定。");
+                switchView('quiz-view');
+            }
+        };
+
+        const showFinalResults = (score) => {
+            switchView('result-view');
+            document.getElementById('score-display').innerText = score;
+            
+            let grade = "";
+            if (score === 100) grade = "評級：滿分！太出色了";
+            else if (score >= 80) grade = "評級：優異";
+            else if (score >= 60) grade = "評級：及格";
+            else grade = "評級：需要再加把勁";
+            
+            document.getElementById('grade-display').innerText = grade;
+        };
+
+        // --- 7. 管理員邏輯 ---
+        const startAdmin = () => {
+            if (!currentUser) return;
+            switchView('admin-view');
+            
+            const q = query(quizCollection, orderBy("timestamp", "desc"));
+            
+            onSnapshot(q, (snapshot) => {
+                adminData = [];
+                snapshot.forEach(doc => {
+                    adminData.push({ id: doc.id, ...doc.data() });
+                });
+                renderAdminTable(adminData);
+                calculateStats(adminData);
+            }, (error) => {
+                console.error("Snapshot Error:", error);
+                if (error.code === 'permission-denied') {
+                    alert("存取權限不足，請檢查 Firestore 規則設置。");
+                }
+            });
+        };
+
+        const renderAdminTable = (data) => {
+            const tbody = document.getElementById('admin-table-body');
+            tbody.innerHTML = '';
+            
+            data.forEach(item => {
+                const date = item.timestamp ? item.timestamp.toDate().toLocaleString('zh-TW') : '處理中...';
+                const statusClass = item.score >= 60 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700';
+                const statusText = item.score >= 60 ? '及格' : '不及格';
+                
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition";
+                tr.innerHTML = `
+                    <td class="px-6 py-4 text-slate-500 font-medium">${date}</td>
+                    <td class="px-6 py-4 font-mono text-xs text-blue-600">${item.uid}</td>
+                    <td class="px-6 py-4 text-center font-bold text-lg">${item.score}</td>
+                    <td class="px-6 py-4 text-center text-slate-600">${item.correctCount} / ${item.totalCount}</td>
+                    <td class="px-6 py-4">
+                        <span class="px-3 py-1 rounded-full text-xs font-bold ${statusClass}">${statusText}</span>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        };
+
+        const calculateStats = (data) => {
+            if (data.length === 0) return;
+            
+            const total = data.length;
+            const sum = data.reduce((acc, curr) => acc + curr.score, 0);
+            const max = Math.max(...data.map(d => d.score));
+            const passed = data.filter(d => d.score >= 60).length;
+            
+            document.getElementById('stat-total').innerText = total;
+            document.getElementById('stat-avg').innerText = (sum / total).toFixed(1);
+            document.getElementById('stat-max').innerText = max;
+            document.getElementById('stat-pass').innerText = Math.round((passed / total) * 100) + '%';
+        };
+
+        document.getElementById('admin-search').oninput = (e) => {
+            const term = e.target.value.toLowerCase();
+            const filtered = adminData.filter(d => d.uid.toLowerCase().includes(term));
+            renderAdminTable(filtered);
+        };
+
+        document.getElementById('export-csv').onclick = () => {
+            if (adminData.length === 0) return alert("尚無資料可匯出");
+            
+            let csvContent = "時間,UID,分數,答對題數,總題數\n";
+            adminData.forEach(r => {
+                const date = r.timestamp ? r.timestamp.toDate().toLocaleString('zh-TW').replace(/,/g, '') : '';
+                csvContent += `${date},${r.uid},${r.score},${r.correctCount},${r.totalCount}\n`;
+            });
+
+            const blob = new Blob(["\ufeff" + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", `測驗成績報表_${new Date().toLocaleDateString()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+
+        // 啟動程式
+        window.onload = initApp;
+
+    </script>
+</body>
+</html>
